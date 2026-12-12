@@ -1,98 +1,113 @@
-# Adapted LOCM2 Algorithm
+# Event Model Learning from Story-Based Traces
 
-This repository contains the implementation of the Adapted LOCM2 algorithm for learning Finite State Machines (FSMs) from story-based data. The algorithm processes narrative event traces to generate FSMs that model the behaviors of objects within the narratives.
+An adaptation of the LOCM2 planning-domain learner that builds finite state machines of how characters and objects change over the course of a story, straight from event traces extracted from narrative text.
 
-## Files and Descriptions
+This was my research project at the Australian National University (COMP4560 Advanced Computing Project, 2024), supervised by Dr. Patrik Haslum. The full write-up is in [`Report_u7514375.pdf`](Report_u7514375.pdf) and the summary poster in [`Poster_u7514375.pdf`](Poster_u7514375.pdf).
 
-### 1. `AdaptedLOCM2.py`
+## Why
 
-- **Description:** This is the main code file containing the implementation of the Adapted LOCM2 algorithm. It processes input data in JSON format, representing events, objects, and their relationships, and generates FSMs for the objects involved.
-- **Usage:** Run this script to process the input data and generate FSM outputs.
+Planning-based story generators can write coherent plots, but only if someone first hand-builds a formal model of the story world: who exists, what can happen, and what each event changes. LOCM2 (Cresswell and Gregory, 2011) learns such models automatically from traces of plans. Stories break its assumptions, though:
 
-### 2. `AdaptedLOCM2_Testing.py`
+- **Nested events:** an event can be an argument of another event ("she *decided* to *leave*").
+- **Partial ordering:** narratives often say only that some events come before others, not a full sequence.
+- **Uncertain object types:** an object such as "a man" comes with several possible word senses, each with a probability, rather than one known type.
 
-- **Description:** This script is used for testing and evaluating the Adapted LOCM2 algorithm. It tracks various statistics such as processing time, memory usage, and accuracy metrics.
-- **Usage:** Use this script to perform tests on different datasets and observe the performance of the algorithm.
+This project adapts LOCM2 to cope with all three.
 
-### 3. `fixjson.py`
+## How it works
 
-- **Description:** A utility script that fixes broken JSON formats. It is particularly useful when the original `traces.json` file has formatting issues, such as misplaced brackets or commas.
-- **Usage:** Run this script to repair malformed JSON files before processing them with the main algorithm.
+`AdaptedLOCM2.py` takes a list of story traces and, for each one:
 
-### 4. `testing_utilities.py`
+1. **Flattens nested events** by recursively expanding events that appear as arguments of other events, with cycle detection so self-referencing traces cannot loop forever.
+2. **Builds a precedence graph** from the trace's partial order and enumerates every event sequence consistent with it.
+3. **Infers object sorts** from the most likely WordNet word sense attached to each object (falling back to its part of speech, then its text) together with its role in the event (ARG0, ARG1 and so on), and propagates behaviour through `part_of` and `poss` (possession) facts to the objects they relate.
+4. **Splits independent behaviour** into separate groups with union-find, so unrelated threads of a story do not merge into one state machine.
+5. **Builds a transition matrix** per object sort, checks that it is well formed, and repairs gaps ("hole filling") before turning it into a finite state machine.
 
-- **Description:** This script contains miscellaneous functions that assist with testing. These include functions for data generation, result comparison, and other helper methods used during the testing phase.
-- **Usage:** This script is imported by `AdaptedLOCM2_Testing.py` and can also be used independently for custom testing purposes.
+The result is one FSM per object sort, written as readable transitions:
 
-## Getting Started
-
-### Prerequisites
-
-- **Python 3.x**: Ensure you have Python 3 installed on your system.
-- **Required Libraries**: The scripts use standard Python libraries such as `json`, `logging`, and `collections`. No additional external libraries are required.
-
-### Running the Main Algorithm
-
-1. **Prepare the Input Data**: Ensure that your input data is in the correct JSON format, similar to the examples provided.
-
-2. **Fixing JSON Files (If Necessary)**: If your JSON files have formatting issues, use `fixjson.py` to correct them.
-
-   ```bash
-   python fixjson.py input.json fixed_input.json
-   ```
-
-3. **Run the Adapted LOCM2 Algorithm**:
-
-   ```bash
-   python AdaptedLOCM2.py
-   ```
-
-   By default, the script will process the JSON files specified within it and generate FSM outputs in the `output/` directory.
-
-### Testing and Evaluation
-
-Use `AdaptedLOCM2_Testing.py` to run tests and track statistics.
-
-```bash
-python AdaptedLOCM2_Testing.py
+```
+FSM for object obj1, sort obj1_Object 1 Text_ARG0_all:
+  State_0 --[start]--> State_1
+  State_1 --[process]--> State_2
+  State_2 --[end]--> State_3
 ```
 
-This script will execute the algorithm on test datasets and provide detailed statistics on its performance.
+## Input format
 
-## Directory Structure
+Each trace is a JSON object with the story's objects, facts, events and precedence pairs:
 
-- `AdaptedLOCM2.py`: Main algorithm implementation.
-- `AdaptedLOCM2_Testing.py`: Testing and evaluation script.
-- `fixjson.py`: JSON fixing utility.
-- `testing_utilities.py`: Helper functions for testing.
-- `tests/`: Directory containing test JSON files.
-- `output/`: Directory where FSM outputs are saved.
-
-## Example Usage
-
-**Processing a Single JSON File:**
-
-```bash
-python AdaptedLOCM2.py --input tests/example1.json --output output/example1_output.txt
+```json
+{
+  "objects": { "obj1": ["Object 1 Text", []] },
+  "facts": [],
+  "events": {
+    "1": [true, ["start",   ["ARG0", "obj1"]]],
+    "2": [true, ["process", ["ARG0", "obj1"]]],
+    "3": [true, ["end",     ["ARG0", "obj1"]]]
+  },
+  "prec": [[1, 2], [2, 3]]
+}
 ```
 
-**Fixing a JSON File:**
+A file can hold one trace or a list of them.
 
-- edit manually, then
+## Running it
+
+Python 3 with the standard library only; there is nothing to install.
+
 ```bash
-python fixjson.py 
+python AdaptedLOCM2.py
 ```
 
-## Notes
+The script reads each file named in the `json_files` list inside `main()` from `tests/`, and writes the learned FSMs to `output/<name>.txt`. Edit that list to choose which traces to process.
 
-- Ensure that your input JSON files are properly formatted before running the main algorithm.
-- The `AdaptedLOCM2.py` script may need to be adjusted if you have specific input or output file requirements.
-- The testing scripts are useful for evaluating the algorithm's performance on different datasets and configurations.
+If the raw `traces.json` export is a run of concatenated objects rather than valid JSON, repair it first:
 
-## Contact
+```bash
+python fixjson.py
+```
 
-For any questions or issues, please contact [Your Name] at [Your Email Address].
+This writes `traces_fixed.json`, which is what the default run processes once it is placed in `tests/`.
 
----
+### Evaluation scripts
 
-Feel free to adjust the descriptions and usage instructions to better fit your specific implementation and to include any additional information that might be helpful for users of your code.
+| Script | What it does |
+| --- | --- |
+| `AdaptedLOCM2_Testing.py` | Same algorithm, instrumented to record run time, peak memory and FSM statistics per test file |
+| `testing_utilities.py` | Counts FSMs and states in output files |
+| `compiletestresults.py` | Prints each test input next to its output, for the report's appendix |
+
+## Test cases
+
+`tests/` holds hand-built traces that each exercise one behaviour, with the matching results in `output/`:
+
+| Test | Covers |
+| --- | --- |
+| `simple1`, `single1` | A single linear sequence |
+| `non_linear1` to `non_linear3` | Partially ordered events |
+| `cyclic1` | Repeated behaviour that loops back to an earlier state |
+| `shared_actions1` | One action involving several objects |
+| `multiple_fsms1` | Several independent objects in one story |
+| `hole_filling1` | Gaps in the transition matrix that need repair |
+| `complex1` | `part_of` relations between objects |
+| `abs`, `debug`, `mock` | Small samples of real story traces with word-sense data |
+| `traces_fixed` | The full extracted story dataset (about 34 MB) |
+
+## Repository layout
+
+```
+AdaptedLOCM2.py           The adapted algorithm
+AdaptedLOCM2_Testing.py   Instrumented version for evaluation
+fixjson.py                Repairs the raw traces export
+testing_utilities.py      Output statistics helpers
+compiletestresults.py     Collects inputs and outputs for the report
+tests/                    Input traces
+output/                   Learned FSMs
+Report_u7514375.pdf       Project report
+Poster_u7514375.pdf       Project poster
+```
+
+## Status
+
+Completed research project (October 2024). The report's last chapter outlines future work, including feeding the learned models into a story generator and better language processing for object types.
