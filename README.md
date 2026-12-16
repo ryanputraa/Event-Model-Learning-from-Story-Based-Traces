@@ -78,6 +78,14 @@ This writes `traces_fixed.json`, which is what the default run processes once it
 | `testing_utilities.py` | Counts FSMs and states in output files |
 | `compiletestresults.py` | Prints each test input next to its output, for the report's appendix |
 
+## Tests
+
+```bash
+python -m unittest -v
+```
+
+`test_adapted_locm2.py` runs the algorithm on every trace in `tests/`, including the full dataset, and checks that the learned FSMs match the saved results in `output/` exactly, so a change that alters the results shows up at once. It also covers the FSM class and the helpers in `testing_utilities.py`. The whole run takes about five seconds, and GitHub Actions runs it on every push and pull request.
+
 ## Test cases
 
 `tests/` holds hand-built traces that each exercise one behaviour, with the matching results in `output/`:
@@ -102,6 +110,7 @@ AdaptedLOCM2_Testing.py   Instrumented version for evaluation
 fixjson.py                Repairs the raw traces export
 testing_utilities.py      Output statistics helpers
 compiletestresults.py     Collects inputs and outputs for the report
+test_adapted_locm2.py     Regression and unit tests
 tests/                    Input traces
 output/                   Learned FSMs
 Report_u7514375.pdf       Project report
